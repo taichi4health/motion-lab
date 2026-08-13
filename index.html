@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motion Lab — Tai Chi for Health</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink:      #181C18;   /* warm pine-ink page ground */
+    --panel:    #212722;   /* raised surface */
+    --panel-2:  #2A312B;   /* meter track / hairline fills */
+    --line:     #333B34;
+    --paper:    #F2EFE8;   /* primary ink */
+    --sage:     #9CA89D;   /* secondary ink */
+    --faint:    #6E7A6F;   /* muted ink */
+    --jade:     #6FC79B;   /* the one accent: skeleton + meters */
+    --jade-dim: #4E8F70;
+    --gold:     #D4B36A;   /* session ring only */
+    --bad:      #D98E7E;   /* gentle attention, used sparingly in summary */
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: "Atkinson Hyperlegible", -apple-system, sans-serif;
+    font-size: 16px;
+    line-height: 1.45;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    flex-wrap: wrap;
+  }
+  .wordmark {
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 500;
+    font-size: 1.7rem;
+    letter-spacing: 0.01em;
+  }
+  .wordmark em { font-style: italic; color: var(--jade); }
+  .tagline { color: var(--faint); font-size: 0.85rem; }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 16px;
+    min-height: 0;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  /* ---- viewfinder ---- */
+  .stage {
+    position: relative;
+    background: #0E110E;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    min-height: 380px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage video, .stage canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    transform: scaleX(-1);   /* mirror, like practicing toward a mirror */
+  }
+  .stage-msg {
+    position: relative;
+    z-index: 2;
+    max-width: 46ch;
+    text-align: center;
+    color: var(--sage);
+    padding: 24px;
+  }
+  .stage-msg strong { color: var(--paper); }
+  .stage-badge {
+    position: absolute; top: 12px; left: 12px; z-index: 3;
+    background: rgba(14,17,14,0.72);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 0.78rem;
+    color: var(--sage);
+  }
+  .stage-badge b { color: var(--jade); font-weight: 700; }
+
+  /* session countdown ring */
+  .ring {
+    position: absolute; top: 12px; right: 12px; z-index: 3;
+    width: 64px; height: 64px;
+    display: none;
+  }
+  .ring.active { display: block; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .track { stroke: var(--panel-2); }
+  .ring .arc   { stroke: var(--gold); transition: stroke-dashoffset 0.25s linear; }
+  .ring .num {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- metric column ---- */
+  aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .metric {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px 14px;
+  }
+  .metric .row {
+    display: flex; align-items: baseline; justify-content: space-between;
+  }
+  .metric h2 { font-size: 0.95rem; font-weight: 700; }
+  .metric .val {
+    font-size: 1.5rem; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric .hint { color: var(--faint); font-size: 0.78rem; margin-top: 1px; }
+  .meter {
+    margin-top: 9px;
+    height: 6px; border-radius: 3px;
+    background: var(--panel-2);
+    overflow: hidden;
+  }
+  .meter > i {
+    display: block; height: 100%;
+    width: 0%;
+    border-radius: 3px;
+    background: var(--jade);
+    transition: width 0.35s ease;
+  }
+  .metric.idle .val { color: var(--faint); }
+  .metric.idle .meter > i { background: var(--jade-dim); }
+
+  /* ---- footer controls ---- */
+  footer {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  button {
+    font: inherit;
+    font-weight: 700;
+    border: none;
+    border-radius: 999px;
+    padding: 11px 22px;
+    cursor: pointer;
+    background: var(--jade);
+    color: #10140F;
+  }
+  button.quiet {
+    background: transparent;
+    color: var(--sage);
+    border: 1px solid var(--line);
+    font-weight: 400;
+  }
+  button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  button[disabled] { opacity: 0.45; cursor: default; }
+  .status { color: var(--sage); font-size: 0.9rem; flex: 1; min-width: 200px; }
+  .privacy { color: var(--faint); font-size: 0.78rem; }
+
+  /* ---- summary overlay ---- */
+  .summary-wrap {
+    position: fixed; inset: 0; z-index: 10;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(14,17,14,0.8);
+    padding: 24px;
+  }
+  .summary-wrap.open { display: flex; }
+  .summary {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    max-width: 460px; width: 100%;
+    max-height: 90vh; overflow-y: auto;
+    padding: 26px 28px;
+  }
+  .summary h2 {
+    font-family: "Cormorant Garamond", serif;
+    font-weight: 600;
+    font-size: 1.8rem;
+    margin-bottom: 2px;
+  }
+  .summary .overall { color: var(--jade); font-style: italic; font-family: "Cormorant Garamond", serif; font-size: 1.15rem; margin-bottom: 16px; }
+  .sline { padding: 11px 0; border-top: 1px solid var(--line); }
+  .sline .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .sline h3 { font-size: 0.95rem; font-weight: 700; }
+  .sline .num { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sline p { color: var(--sage); font-size: 0.87rem; margin-top: 2px; }
+  .summary .actions { margin-top: 18px; display: flex; gap: 10px; }
+  @media (prefers-reduced-motion: reduce) {
+    .meter > i, .ring .arc { transition: none; }
+  }
+</style>
+</head>
+<body data-palette="#6FC79B">
+  <header>
+    <div class="wordmark">Motion&nbsp;Lab <em>— Tai Chi for Health</em></div>
+    <div class="tagline">A first sketch: the camera watches your form and reflects it back.</div>
+  </header>
+
+  <main>
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted style="display:none"></video>
+      <canvas id="overlay" style="display:none"></canvas>
+      <div class="stage-msg" id="stageMsg">
+        <strong>Loading the pose model…</strong><br>
+        This runs entirely on this computer — the camera image never leaves your device.
+      </div>
+      <div class="stage-badge" id="fpsBadge" style="display:none"><b>●</b> tracking <span id="fps">–</span> fps</div>
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="track" cx="32" cy="32" r="27" fill="none" stroke-width="5"/>
+          <circle class="arc" id="ringArc" cx="32" cy="32" r="27" fill="none" stroke-width="5"
+                  stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="0"/>
+        </svg>
+        <div class="num" id="ringNum">30</div>
+      </div>
+    </div>
+
+    <aside id="metrics">
+      <div class="metric idle" data-m="posture">
+        <div class="row"><h2>Posture</h2><span class="val">–</span></div>
+        <div class="hint">Spine near vertical, crown lifted</div>
+        <div class="meter"><i></i></div>
+      </div>
+      <div class="metric idle" data-m="flow">
+        <div class="row"><h2>Flow</h2><span class="val">–</span></div>
+        <div class="hint">Smooth, unhurried movement — low jerk</div>
+        <div class="meter"><i></i></div>
+      </div>
+      <div class="metric idle" data-m="continuity">
+        <div class="row"><h2>Continuity</h2><span class="val">–</span></div>
+        <div class="hint">Always moving, like drawing silk</div>
+        <div class="meter"><i></i></div>
+      </div>
+      <div class="metric idle" data-m="balance">
+        <div class="row"><h2>Balance</h2><span class="val">–</span></div>
+        <div class="hint">Center of mass over your base</div>
+        <div class="meter"><i></i></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <button id="startBtn" disabled>Start camera</button>
+    <button id="sessionBtn" class="quiet" disabled>Record a 30-second form</button>
+    <button id="voiceBtn" class="quiet" aria-pressed="true">Voice on</button>
+    <span class="status" id="status">Preparing…</span>
+    <span class="privacy">Pose estimation by MediaPipe, running locally in your browser.</span>
+  </footer>
+
+  <div class="summary-wrap" id="summaryWrap" role="dialog" aria-modal="true" aria-label="Session summary">
+    <div class="summary">
+      <h2>Your practice, reflected</h2>
+      <div class="overall" id="overallLine"></div>
+      <div id="summaryLines"></div>
+      <div class="actions">
+        <button id="againBtn">Record again</button>
+        <button id="closeBtn" class="quiet">Close</button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ---------- tunables ---------- */
+const T = {
+  postureFullScoreDeg: 4,    // lean at or below this scores 100
+  postureZeroScoreDeg: 16,   // lean at or above this scores 0
+  jerkFloor: 40,             // m/s^3 — at or below scores 100 (webcam noise floor)
+  jerkCeil: 900,             // m/s^3 — at or above scores 0
+  movingSpeed: 0.06,         // m/s — wrist speed counting as "moving"
+  continuityWindowMs: 8000,
+  balanceMargin: 0.06,       // m — grace beyond the foot rectangle
+  balanceZero: 0.20,         // m outside base where score hits 0
+  emaPos: 0.45,              // position smoothing before differentiation
+  emaScore: 0.12,            // display smoothing
+  sessionSecs: 30,
+};
+
+const L = { nose:0, lSho:11, rSho:12, lWri:15, rWri:16, lHip:23, rHip:24,
+            lAnk:27, rAnk:28, lHeel:29, rHeel:30, lToe:31, rToe:32 };
+const CONNECTIONS = [
+  [11,12],[11,13],[13,15],[12,14],[14,16],
+  [11,23],[12,24],[23,24],
+  [23,25],[25,27],[24,26],[26,28],
+  [27,29],[29,31],[27,31],[28,30],[30,32],[28,32],
+];
+
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("overlay"), ctx = canvas.getContext("2d");
+const statusEl = $("status"), stageMsg = $("stageMsg");
+const metricEls = {};
+for (const el of document.querySelectorAll(".metric")) {
+  metricEls[el.dataset.m] = { root: el, val: el.querySelector(".val"), bar: el.querySelector(".meter > i") };
+}
+
+let landmarker = null, running = false;
+let voiceOn = true;
+
+/* ---------- model load ---------- */
+try {
+  const vision = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const makeOptions = delegate => ({
+    baseOptions: {
+      modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+      delegate,
+    },
+    runningMode: "VIDEO",
+    numPoses: 1,
+  });
+  try {
+    landmarker = await PoseLandmarker.createFromOptions(vision, makeOptions("GPU"));
+  } catch {
+    landmarker = await PoseLandmarker.createFromOptions(vision, makeOptions("CPU"));
+  }
+  stageMsg.innerHTML = "<strong>Ready.</strong><br>Start the camera, then step back until your whole body is in frame.";
+  statusEl.textContent = "Model loaded.";
+  $("startBtn").disabled = false;
+  if (location.hash === "#autostart") $("startBtn").click();
+} catch (err) {
+  stageMsg.innerHTML = `<strong>The pose model could not load.</strong><br>Check the internet connection and reload — the model downloads once from Google's CDN, then runs locally. <br><br><span style="color:var(--faint)">${err}</span>`;
+  statusEl.textContent = "Load failed.";
+}
+
+/* ---------- camera ---------- */
+$("startBtn").addEventListener("click", async () => {
+  $("startBtn").disabled = true;
+  statusEl.textContent = "Requesting camera…";
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    video.style.display = "block"; canvas.style.display = "block";
+    stageMsg.style.display = "none";
+    $("fpsBadge").style.display = "block";
+    $("startBtn").style.display = "none";
+    $("sessionBtn").disabled = false;
+    statusEl.textContent = "Move around — the skeleton should follow you. Whole body in frame gives the best read.";
+    running = true;
+    loop();
+  } catch (err) {
+    statusEl.textContent = "Camera was blocked. Allow camera access for this page and try again.";
+    $("startBtn").disabled = false;
+  }
+});
+
+/* ---------- per-joint smoothing + differentiation state ---------- */
+const trackIds = [L.lWri, L.rWri, L.lHip, L.rHip];
+const smooth = new Map();       // id -> smoothed world position
+const hist = new Map();         // id -> ring buffer of {t, p}
+const moveHist = [];            // {t, moving} for continuity window
+const score = { posture: null, flow: null, continuity: null, balance: null };
+let lastFrameT = 0, fpsEma = 0, lastDomT = 0, present = false;
+
+function ema(prev, next, a) { return prev == null ? next : prev + a * (next - prev); }
+function v3sub(a,b){ return {x:a.x-b.x, y:a.y-b.y, z:a.z-b.z}; }
+function v3mag(a){ return Math.hypot(a.x, a.y, a.z); }
+function v3scale(a,s){ return {x:a.x*s, y:a.y*s, z:a.z*s}; }
+function mid(a,b){ return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, z:(a.z+b.z)/2}; }
+function clamp01(x){ return Math.max(0, Math.min(1, x)); }
+
+function pushHist(id, t, p) {
+  let buf = hist.get(id); if (!buf) { buf = []; hist.set(id, buf); }
+  buf.push({ t, p });
+  while (buf.length > 10) buf.shift();
+}
+/* central-ish finite differences over a widened stencil to tame landmark noise */
+function derivChain(buf) {
+  if (buf.length < 7) return null;
+  const n = buf.length;
+  const pt = i => buf[n - 1 - i];               // 0 = newest
+  const vel = (a, b) => v3scale(v3sub(pt(a).p, pt(b).p), 1000 / (pt(a).t - pt(b).t));
+  const v0 = vel(0, 2), v1 = vel(2, 4), v2 = vel(4, 6);
+  const dt01 = (pt(0).t - pt(2).t) / 1000, dt12 = (pt(2).t - pt(4).t) / 1000;
+  if (dt01 <= 0 || dt12 <= 0) return null;
+  const a0 = v3scale(v3sub(v0, v1), 1 / dt01);
+  const a1 = v3scale(v3sub(v1, v2), 1 / dt12);
+  const jerk = v3scale(v3sub(a0, a1), 1 / dt01);
+  return { speed: v3mag(v0), jerk: v3mag(jerk) };
+}
+
+/* ---------- metrics from world landmarks (meters, origin at hip center) ---------- */
+function computeMetrics(w, t) {
+  // Posture: mid-hip -> mid-shoulder deviation from vertical
+  const hipMid = mid(w[L.lHip], w[L.rHip]);
+  const shoMid = mid(w[L.lSho], w[L.rSho]);
+  const v = v3sub(shoMid, hipMid);
+  const leanDeg = Math.atan2(Math.hypot(v.x, v.z), Math.abs(v.y)) * 180 / Math.PI;
+  const posture = 100 * clamp01(1 - (leanDeg - T.postureFullScoreDeg) / (T.postureZeroScoreDeg - T.postureFullScoreDeg));
+
+  // Flow + movement: differentiate smoothed wrist/hip trajectories
+  let jerkSum = 0, jerkN = 0, wristSpeed = 0, wristN = 0;
+  for (const id of trackIds) {
+    const s = smooth.get(id) ?? w[id];
+    const sm = { x: ema(s.x, w[id].x, T.emaPos), y: ema(s.y, w[id].y, T.emaPos), z: ema(s.z, w[id].z, T.emaPos) };
+    smooth.set(id, sm);
+    pushHist(id, t, sm);
+    const d = derivChain(hist.get(id));
+    if (d) {
+      jerkSum += d.jerk; jerkN++;
+      if (id === L.lWri || id === L.rWri) { wristSpeed += d.speed; wristN++; }
+    }
+  }
+  const flow = jerkN ? 100 * clamp01(1 - ((jerkSum / jerkN) - T.jerkFloor) / (T.jerkCeil - T.jerkFloor)) : null;
+
+  // Continuity: share of recent window spent moving
+  let continuity = null, moving = false;
+  if (wristN) {
+    moving = (wristSpeed / wristN) > T.movingSpeed;
+    moveHist.push({ t, moving });
+    while (moveHist.length && moveHist[0].t < t - T.continuityWindowMs) moveHist.shift();
+    if (moveHist.length > 20) continuity = 100 * moveHist.filter(m => m.moving).length / moveHist.length;
+  }
+
+  // Balance: center of mass proxy vs foot rectangle (x = side, z = depth)
+  const com = { x: hipMid.x * 0.6 + shoMid.x * 0.4, z: hipMid.z * 0.6 + shoMid.z * 0.4 };
+  const feet = [w[L.lAnk], w[L.rAnk], w[L.lHeel], w[L.rHeel], w[L.lToe], w[L.rToe]];
+  const xs = feet.map(f => f.x), zs = feet.map(f => f.z);
+  const dx = Math.max(0, Math.min(...xs) - T.balanceMargin - com.x, com.x - (Math.max(...xs) + T.balanceMargin));
+  const dz = Math.max(0, Math.min(...zs) - T.balanceMargin - com.z, com.z - (Math.max(...zs) + T.balanceMargin));
+  const outside = Math.hypot(dx, dz);
+  const balance = 100 * clamp01(1 - outside / T.balanceZero);
+
+  return { posture, flow, continuity, balance, leanDeg, moving };
+}
+
+/* ---------- session recording ---------- */
+let session = null;
+$("sessionBtn").addEventListener("click", () => startSession());
+$("againBtn").addEventListener("click", () => { $("summaryWrap").classList.remove("open"); startSession(); });
+$("closeBtn").addEventListener("click", () => $("summaryWrap").classList.remove("open"));
+$("voiceBtn").addEventListener("click", (e) => {
+  voiceOn = !voiceOn;
+  e.target.textContent = voiceOn ? "Voice on" : "Voice off";
+  e.target.setAttribute("aria-pressed", String(voiceOn));
+  if (!voiceOn) speechSynthesis.cancel();
+});
+
+function say(text) {
+  if (!voiceOn || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+
+function startSession() {
+  session = { phase: "countdown", until: performance.now() + 3000, samples: [] };
+  $("sessionBtn").disabled = true;
+  $("ring").classList.add("active");
+  statusEl.textContent = "Get into position…";
+  say("Take your position. Begin in three, two, one.");
+}
+
+function finishSession() {
+  $("ring").classList.remove("active");
+  $("sessionBtn").disabled = false;
+  const s = session.samples; session = null;
+  if (s.length < 30) { statusEl.textContent = "Not enough tracking data — make sure your whole body stays in frame, and try again."; return; }
+  const avg = k => { const v = s.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const posture = avg("posture"), flow = avg("flow"), balance = avg("balance");
+  const movingShare = 100 * s.filter(x => x.moving).length / s.length;
+  const meanLean = avg("leanDeg");
+
+  // longest pause, in seconds
+  let longest = 0, runStart = null;
+  for (const x of s) {
+    if (!x.moving) { runStart ??= x.t; longest = Math.max(longest, x.t - runStart); }
+    else runStart = null;
+  }
+
+  const lines = [
+    { name: "Posture", n: posture, note: posture >= 85
+        ? `Your spine stayed within about ${meanLean.toFixed(0)}° of vertical — beautifully upright.`
+        : posture >= 60
+        ? `You leaned about ${meanLean.toFixed(0)}° on average. Imagine the crown of your head gently lifted.`
+        : `There was noticeable leaning (about ${meanLean.toFixed(0)}° on average). Try softening the knees and lengthening the spine.` },
+    { name: "Flow", n: flow, note: flow >= 80
+        ? "Movement stayed smooth and even, with very little jerkiness."
+        : flow >= 55
+        ? "Mostly smooth, with a few hurried moments. Let each movement pour into the next."
+        : "Movement was often abrupt. Slow down and let the speed stay constant, like drawing silk." },
+    { name: "Continuity", n: movingShare, note: longest < 1200
+        ? "You kept moving throughout — no real breaks in the flow."
+        : `Your longest pause was about ${(longest/1000).toFixed(1)} seconds. Aim to keep a slow current of movement even at the turns.` },
+    { name: "Balance", n: balance, note: balance >= 85
+        ? "Your center stayed well over your base — solid rooting."
+        : "Your center drifted toward the edge of your stance at times. Sink into the supporting leg before you step." },
+  ];
+  const overallN = lines.reduce((a,l)=>a+l.n,0) / lines.length;
+  const overall = overallN >= 85 ? "Calm and well-rooted — this was a flowing practice."
+    : overallN >= 65 ? "A good practice, with clear moments of real flow."
+    : "A fine start — every one of these will improve with slower, softer repetition.";
+
+  $("overallLine").textContent = overall;
+  $("summaryLines").innerHTML = lines.map(l => `
+    <div class="sline">
+      <div class="row"><h3>${l.name}</h3><span class="num" style="color:${l.n>=60?'var(--paper)':'var(--bad)'}">${l.n.toFixed(0)}</span></div>
+      <p>${l.note}</p>
+    </div>`).join("");
+  $("summaryWrap").classList.add("open");
+  statusEl.textContent = "Session complete.";
+  say(overall + " " + lines.map(l => l.note).join(" "));
+}
+
+/* ---------- main loop ---------- */
+function loop() {
+  if (!running) return;
+  const t = performance.now();
+  if (video.readyState >= 2 && t > lastFrameT) {
+    const result = landmarker.detectForVideo(video, t);
+    const dt = t - lastFrameT; lastFrameT = t;
+    fpsEma = ema(fpsEma || 30, 1000 / dt, 0.1);
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    present = result.landmarks && result.landmarks.length > 0;
+    if (present) {
+      drawSkeleton(result.landmarks[0]);
+      const m = computeMetrics(result.worldLandmarks[0], t);
+      for (const k of ["posture","flow","continuity","balance"])
+        if (m[k] != null) score[k] = ema(score[k], m[k], T.emaScore);
+
+      if (session) {
+        if (session.phase === "countdown") {
+          const left = Math.ceil((session.until - t) / 1000);
+          $("ringNum").textContent = left;
+          $("ringArc").style.strokeDashoffset = 0;
+          if (t >= session.until) {
+            session.phase = "recording";
+            session.until = t + T.sessionSecs * 1000;
+            statusEl.textContent = "Recording — perform your form or a few movements.";
+          }
+        } else {
+          const leftMs = session.until - t;
+          $("ringNum").textContent = Math.ceil(leftMs / 1000);
+          $("ringArc").style.strokeDashoffset = 169.6 * (1 - leftMs / (T.sessionSecs * 1000));
+          session.samples.push({ t, ...m });
+          if (leftMs <= 0) finishSession();
+        }
+      }
+    }
+
+    if (t - lastDomT > 200) {
+      lastDomT = t;
+      $("fps").textContent = fpsEma.toFixed(0);
+      for (const [k, el] of Object.entries(metricEls)) {
+        const s = present ? score[k] : null;
+        el.root.classList.toggle("idle", s == null);
+        el.val.textContent = s == null ? "–" : s.toFixed(0);
+        el.bar.style.width = (s ?? 0) + "%";
+      }
+      if (!present && !session) statusEl.textContent = "No one in frame — step back so your whole body is visible.";
+    }
+  }
+  if ("requestVideoFrameCallback" in HTMLVideoElement.prototype)
+    video.requestVideoFrameCallback(() => loop());
+  else requestAnimationFrame(loop);
+}
+
+function drawSkeleton(lm) {
+  const W = canvas.width, H = canvas.height;
+  ctx.lineWidth = Math.max(3, W / 320);
+  ctx.strokeStyle = "rgba(111,199,155,0.9)";
+  ctx.shadowColor = "rgba(111,199,155,0.55)";
+  ctx.shadowBlur = 10;
+  ctx.lineCap = "round";
+  for (const [a, b] of CONNECTIONS) {
+    if ((lm[a].visibility ?? 1) < 0.4 || (lm[b].visibility ?? 1) < 0.4) continue;
+    ctx.beginPath();
+    ctx.moveTo(lm[a].x * W, lm[a].y * H);
+    ctx.lineTo(lm[b].x * W, lm[b].y * H);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#F2EFE8";
+  for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+    if ((lm[i].visibility ?? 1) < 0.4) continue;
+    ctx.beginPath();
+    ctx.arc(lm[i].x * W, lm[i].y * H, Math.max(3.5, W / 300), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+</script>
+</body>
+</html>
